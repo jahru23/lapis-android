@@ -12,8 +12,19 @@ adb shell am start -W -n id.lapis.vpn/.app.MainActivity || exit 1
 sleep 10
 
 adb exec-out screencap -p > lapis-beranda.png
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-adb shell cat /sdcard/ui.xml > ui.xml 2>/dev/null || true
+# Dump UI dengan retry: dialog sistem (izin VPN/notifikasi) bisa muncul sesaat
+# menimpa Beranda — tutup dengan BACK lalu coba lagi, jangan gagal karena timing.
+: > ui.xml
+for i in 1 2 3 4 5 6; do
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell cat /sdcard/ui.xml > ui.xml 2>/dev/null || true
+  if grep -q 'text="Belum terhubung"' ui.xml; then
+    break
+  fi
+  adb shell input keyevent 4 >/dev/null 2>&1 || true
+  sleep 3
+done
+adb exec-out screencap -p > lapis-beranda.png
 adb logcat -d > logcat.txt 2>&1
 adb shell "ps -A | grep id.lapis.vpn" > ps.txt 2>&1
 adb shell "dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'" > focus.txt 2>&1
