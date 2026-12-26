@@ -38,10 +38,10 @@ android {
     buildTypes {
         release {
             if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
-            // Minify sengaja OFF untuk rilis pertama: NativeEngine memuat kelas Go AAR
-            // via reflection + JNI hev — aktifkan R8 hanya setelah keep-rules diuji di device.
-            isMinifyEnabled = false
-            isShrinkResources = false
+            // R8 aktif dengan keep-rules di proguard-rules.pro — kelas Go AAR yang
+            // dimuat NativeEngine via reflection (id.lapis.engine.*, go.Seq) dijaga eksplisit.
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -53,7 +53,15 @@ android {
         targetCompatibility = JavaVersion.VERSION_21
     }
     buildFeatures { compose = true }
-    packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    packaging {
+        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        jniLibs {
+            // .so disimpan terkompresi di file APK (extractNativeLibs=true):
+            // libgojni.so ±33MB ter-deflate menjadi ±19MB di file, menekan ukuran
+            // APK di bawah 30MB. Ukuran terinstall tidak berubah.
+            useLegacyPackaging = true
+        }
+    }
 }
 
 dependencies {

@@ -77,7 +77,12 @@ cd ..
   - Keystore: `lapis-upload.jks` (alias `lapis`, RSA 2048, berlaku 10.000 hari) + `key.properties` di root project — keduanya **di-`.gitignore`, tidak pernah di-commit** (repo ini publik).
   - Backup lokal di luar repo: `/home/jae/lapis-release-backup/` (jaga file ini; hilang = tidak bisa update aplikasi dengan signing yang sama).
   - SHA-256 fingerprint sertifikat: `C5:D8:D1:61:B5:4E:00:C1:5B:55:4A:04:DD:01:CF:8A:E3:F7:B0:64:85:35:C5:96:CA:6A:50:EB:FD:1D:90:D8`
-- `signingConfigs.release` di `app/build.gradle.kts` membaca `key.properties`; tanpa file itu build release menjadi unsigned (mode CI). Minify masih OFF untuk rilis pertama karena engine Go dimuat via reflection + JNI — `app/proguard-rules.pro` sudah disiapkan, aktifkan R8 hanya setelah diuji di device.
+- `signingConfigs.release` di `app/build.gradle.kts` membaca `key.properties`; tanpa file itu build release menjadi unsigned (mode CI).
+- Ukuran release ditekan di bawah 30 MB (hasil ukur v1.0.0: **APK 15 MB, AAB 18 MB**; sebelumnya 60/34 MB):
+  - `libgojni.so` di-strip (`--strip-all`) saat AAR di-unpack di `core/engine` — 48,7 MB → 33,3 MB.
+  - R8 + shrink-resources aktif dengan keep-rules eksplisit untuk kelas Go yang dimuat via reflection (`id.lapis.engine.*`, `go.Seq`) di `app/proguard-rules.pro` — dex 28,6 MB → 3,6 MB.
+  - `useLegacyPackaging = true`: `.so` disimpan terkompresi di file APK (extract saat install). Ukuran file kecil, ukuran terinstall tetap ±37 MB (33 MB engine + dex + resources) — jujur saja ini ukuran engine Go-nya.
+  - Catatan: runtime arm64 dengan R8 belum diuji di device nyata; CI menjalankan `bundleRelease` (termasuk R8) tiap run dan emulator smoke memakai debug build. Uji connect VPN di device sebelum rilis Play berikutnya.
 
 ```bash
 ./gradlew :app:assembleRelease :app:bundleRelease   # APK + AAB bertanda tangan
