@@ -10,7 +10,7 @@ Desain: 14 layar light theme, font Inter + DejaVu Sans Mono, navbar 5 tab (Beran
 
 | Bagian | Status |
 |---|---|
-| UI 14 layar Compose | Terimplementasi, lolos kompilasi + unit test logika; smoke test emulator lewat CI |
+| UI 14 layar Compose | Terimplementasi; lolos kompilasi, unit test logika, dan smoke test emulator CI (launch, foreground, teks Beranda, tanpa FATAL) |
 | Data (Room, DataStore, parser link, seed, cipher Keystore) | Terimplementasi, 23 unit test PASS; enkripsi Keystore & DataStore belum diuji runtime |
 | Edit Xray per-profil (ala v2rayNG) | Terimplementasi (Dasar/Transport, Keamanan/Mux, field kondisional) + 37 unit test |
 | SSH form + mode selector | Terimplementasi (Direct/Payload/SNI/Proxy) + 15 unit test |
