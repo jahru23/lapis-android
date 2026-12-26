@@ -141,19 +141,27 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
+            set +e
             adb install -r apk/app-debug.apk
             adb shell pm grant id.lapis.vpn android.permission.POST_NOTIFICATIONS || true
             adb logcat -c
             adb shell am start -W -n id.lapis.vpn/.app.MainActivity
             sleep 10
-            PID=$(adb shell pidof id.lapis.vpn | tr -d '\r')
-            echo "pid=$PID"
-            test -n "$PID"
             adb exec-out screencap -p > lapis-beranda.png
             adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
             adb shell cat /sdcard/ui.xml > ui.xml 2>/dev/null || true
-            if adb logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then
-              adb logcat -d -s AndroidRuntime:E
+            adb logcat -d > logcat.txt 2>&1
+            PID=$(adb shell pidof id.lapis.vpn | tr -d '\r')
+            echo "pid=$PID"
+            if [ -z "$PID" ]; then
+              echo "APP DIED"
+              adb shell dumpsys activity exit-info id.lapis.vpn > exit-info.txt 2>&1 || true
+              cat exit-info.txt
+              adb logcat -d -s AndroidRuntime:E | tail -120
+              exit 1
+            fi
+            if grep -q "FATAL EXCEPTION" logcat.txt; then
+              grep -A 40 "FATAL EXCEPTION" logcat.txt | head -120
               exit 1
             fi
             echo "SMOKE OK"
@@ -166,4 +174,6 @@ jobs:
           path: |
             lapis-beranda.png
             ui.xml
+            logcat.txt
+            exit-info.txt
           if-no-files-found: ignore
