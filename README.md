@@ -6,7 +6,7 @@ Nama aplikasi: **Vexo Tunnel** (label launcher, header Beranda/Terhubung, halama
 
 Client VPN tunnel/inject untuk Android: **Xray** (VLESS/VMess/Trojan) dan **SSH tunnel** (Direct, Payload, SNI, Proxy) dengan payload HTTP, SNI/bug host, proxy lokal, dan UDPGW (BadVPN).
 
-Desain: 14 layar light theme, font Inter + DejaVu Sans Mono, navbar 5 tab (Beranda, Server, Impor, Log, Profil), plus halaman **15 · Logo — 10 Versi** berisi 10 konsep logo Vexo Tunnel (rekomendasi: 01 Vexo Berlapis, sudah dipakai sebagai launcher icon). Mockup sumber: `/home/jae/lapis-vpn-design` (repo desain terpisah, tidak termasuk repo ini).
+Desain: 14 layar light theme, font Inter + DejaVu Sans Mono, navbar 5 tab (Beranda, Server, Impor, Log, Profil), plus halaman **15 · Logo — 10 Versi** (10 konsep awal) dan **16 · Logo — Finalis 01 & 06** (10 turunan dari dua favorit). Logo final terpilih: **01A · Berlapis Klasik** — sudah dipakai sebagai launcher icon (`app/src/main/res/drawable/ic_launcher.xml`), PNG final di `exports/logo/finalis/logo-01A.png` pada repo desain. Mockup sumber: `/home/jae/lapis-vpn-design` (repo desain terpisah, tidak termasuk repo ini).
 
 ## Status v0.1 (jujur)
 
