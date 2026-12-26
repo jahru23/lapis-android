@@ -98,7 +98,7 @@ fun TerhubungScreen(
                 }
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = "Lapis",
+                    text = "Vexo Tunnel",
                     style = lapisStyle(20, FontWeight.Bold, LapisColors.ink, lineHeight = 24, letterSpacing = -0.3f),
                 )
                 Spacer(Modifier.weight(1f))

@@ -9,3 +9,7 @@ engine/**/bin/
 *.aar
 !core/engine/libs/.gitkeep
 .kotlin/
+# Release signing — JANGAN PERNAH commit keystore/password ke repo publik
+key.properties
+*.jks
+*.keystore

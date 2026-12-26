@@ -1,10 +1,12 @@
-# Lapis Android
+# Vexo Tunnel
+
+Nama aplikasi: **Vexo Tunnel** (label launcher, header Beranda/Terhubung, halaman logo FigCraft). Repo, `applicationId`, dan keystore sengaja tidak berubah — `applicationId` tetap `id.lapis.vpn` dan signing memakai upload key yang sama agar update Google Play konsisten; yang berubah hanya nama tampilannya.
 
 [![CI](https://github.com/jahru23/lapis-android/actions/workflows/ci.yml/badge.svg)](https://github.com/jahru23/lapis-android/actions/workflows/ci.yml)
 
 Client VPN tunnel/inject untuk Android: **Xray** (VLESS/VMess/Trojan) dan **SSH tunnel** (Direct, Payload, SNI, Proxy) dengan payload HTTP, SNI/bug host, proxy lokal, dan UDPGW (BadVPN).
 
-Desain: 14 layar light theme, font Inter + DejaVu Sans Mono, navbar 5 tab (Beranda, Server, Impor, Log, Profil). Mockup sumber: `/home/jae/lapis-vpn-design` (repo desain terpisah, tidak termasuk repo ini).
+Desain: 14 layar light theme, font Inter + DejaVu Sans Mono, navbar 5 tab (Beranda, Server, Impor, Log, Profil), plus halaman **15 · Logo — 10 Versi** berisi 10 konsep logo Vexo Tunnel (rekomendasi: 01 Vexo Berlapis, sudah dipakai sebagai launcher icon). Mockup sumber: `/home/jae/lapis-vpn-design` (repo desain terpisah, tidak termasuk repo ini).
 
 ## Status v0.1 (jujur)
 
@@ -67,6 +69,22 @@ cd ..
 ```
 
 `local.properties` berisi `sdk.dir` lokal (tidak di-commit). Tanpa AAR, modul `:core:engine` tetap bisa dikompilasi dan memakai `LoopbackEngine`.
+
+## Release / Google Play
+
+- Nama aplikasi: **Vexo Tunnel**. `applicationId` tetap `id.lapis.vpn`, `versionName` `1.0.0`, `versionCode` `1` (naikkan `versionCode` di setiap upload Play berikutnya).
+- Pairing yang dikenali Google = `applicationId` + signing key yang sama. Upload key dibuat sekali dan **tidak pernah di-generate ulang**:
+  - Keystore: `lapis-upload.jks` (alias `lapis`, RSA 2048, berlaku 10.000 hari) + `key.properties` di root project — keduanya **di-`.gitignore`, tidak pernah di-commit** (repo ini publik).
+  - Backup lokal di luar repo: `/home/jae/lapis-release-backup/` (jaga file ini; hilang = tidak bisa update aplikasi dengan signing yang sama).
+  - SHA-256 fingerprint sertifikat: `C5:D8:D1:61:B5:4E:00:C1:5B:55:4A:04:DD:01:CF:8A:E3:F7:B0:64:85:35:C5:96:CA:6A:50:EB:FD:1D:90:D8`
+- `signingConfigs.release` di `app/build.gradle.kts` membaca `key.properties`; tanpa file itu build release menjadi unsigned (mode CI). Minify masih OFF untuk rilis pertama karena engine Go dimuat via reflection + JNI — `app/proguard-rules.pro` sudah disiapkan, aktifkan R8 hanya setelah diuji di device.
+
+```bash
+./gradlew :app:assembleRelease :app:bundleRelease   # APK + AAB bertanda tangan
+$ANDROID_HOME/build-tools/36.0.0/apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
+```
+
+Upload ke Play Console memakai **`.aab`** (`app/build/outputs/bundle/release/app-release.aab`). Workflow `.github/workflows/release.yml` (manual, `workflow_dispatch`) membangun AAB/APK signed yang sama dari GitHub Secrets (`LAPIS_UPLOAD_KEYSTORE_B64`, `LAPIS_STORE_PASSWORD`, `LAPIS_KEY_PASSWORD`) — keystore tidak pernah lewat git.
 
 ## CI (GitHub Actions)
 

@@ -98,7 +98,7 @@ fun HomeScreen(navController: NavHostController, deps: LapisDeps) {
                 }
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = "Lapis",
+                    text = "Vexo Tunnel",
                     modifier = Modifier.weight(1f),
                     style = lapisStyle(22, FontWeight.Bold, LapisColors.ink, lineHeight = 26, letterSpacing = -0.4f),
                 )

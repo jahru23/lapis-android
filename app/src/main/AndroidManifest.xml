@@ -13,7 +13,7 @@
     <application
         android:allowBackup="false"
         android:icon="@drawable/ic_launcher"
-        android:label="Lapis"
+        android:label="Vexo Tunnel"
         android:supportsRtl="true"
         android:theme="@style/Theme.Lapis"
         android:usesCleartextTraffic="false">
