@@ -1,53 +1,62 @@
 package id.lapis.vpn.vpn
 
 import android.content.Context
+import android.net.VpnService
+import id.lapis.vpn.engine.EngineProvider
+import id.lapis.vpn.engine.LogRedactor
 import id.lapis.vpn.model.ConnectionManager
 import id.lapis.vpn.model.ConnectionState
 import id.lapis.vpn.model.LogRepository
 import id.lapis.vpn.model.ProfileRepository
-import id.lapis.vpn.model.ProfileRules
 import id.lapis.vpn.model.SessionStats
 import id.lapis.vpn.model.SettingsRepository
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /**
- * STUB sementara — diganti implementasi VpnService + Engine oleh Workstream E.
+ * Implementasi ConnectionManager untuk perangkat Android.
+ * Logika state machine murni ada di VpnStateMachine (diuji di JVM);
+ * kelas ini hanya merangkai Context/VpnService/Engine.
  */
 class VpnController(
-    @Suppress("UNUSED_PARAMETER") context: Context,
-    private val profiles: ProfileRepository,
-    private val settings: SettingsRepository,
-    private val logs: LogRepository,
+    context: Context,
+    profiles: ProfileRepository,
+    settings: SettingsRepository,
+    logs: LogRepository,
 ) : ConnectionManager {
-    private val _state = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
-    override val state: StateFlow<ConnectionState> = _state.asStateFlow()
-    private val _stats = MutableStateFlow(SessionStats())
-    override val stats: StateFlow<SessionStats> = _stats.asStateFlow()
-    private val _needsPermission = MutableStateFlow(false)
-    override val needsVpnPermission: StateFlow<Boolean> = _needsPermission.asStateFlow()
+    private val appContext = context.applicationContext
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val machine = VpnStateMachine(
+        profiles = profiles,
+        settings = settings,
+        logs = logs,
+        engineFactory = { EngineProvider.create(appContext) },
+        serviceStarter = AndroidServiceStarter(appContext),
+        permissionChecker = VpnPermissionChecker { VpnService.prepare(appContext) != null },
+        scope = scope,
+    )
 
-    override suspend fun connect() {
-        val p = profiles.activeProfile.value ?: return
-        val label = when (p) {
-            is id.lapis.vpn.model.SshProfile -> ProfileRules.modeLabel(p)
-            else -> ProfileRules.summary(p)
+    init {
+        VpnRuntime.logSink = { level, message ->
+            logs.append(level, "vpn", LogRedactor.redact(message, profiles.activeProfile.value))
         }
-        _state.value = ConnectionState.Connected(p.id, p.name, label, System.currentTimeMillis())
-        logs.append(id.lapis.vpn.model.LogLevel.OK, "vpn", "Tunnel aktif (stub)")
+        VpnRuntime.onStopRequested = {
+            scope.launch { machine.disconnect() }
+        }
     }
 
-    override suspend fun disconnect() {
-        _state.value = ConnectionState.Disconnected
-        _stats.value = SessionStats()
-    }
+    override val state: StateFlow<ConnectionState> = machine.state
+    override val stats: StateFlow<SessionStats> = machine.stats
+    override val needsVpnPermission: StateFlow<Boolean> = machine.needsVpnPermission
 
-    override suspend fun toggle() {
-        if (_state.value is ConnectionState.Connected) disconnect() else connect()
-    }
+    override suspend fun connect() = machine.connect()
 
-    override fun onVpnPermissionResult(granted: Boolean) {
-        _needsPermission.value = false
-    }
+    override suspend fun disconnect() = machine.disconnect()
+
+    override suspend fun toggle() = machine.toggle()
+
+    override fun onVpnPermissionResult(granted: Boolean) = machine.onVpnPermissionResult(granted)
 }

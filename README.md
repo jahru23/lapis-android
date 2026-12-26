@@ -1,0 +1,91 @@
+# Lapis Android
+
+[![CI](https://github.com/jahru23/lapis-android/actions/workflows/ci.yml/badge.svg)](https://github.com/jahru23/lapis-android/actions/workflows/ci.yml)
+
+Client VPN tunnel/inject untuk Android: **Xray** (VLESS/VMess/Trojan) dan **SSH tunnel** (Direct, Payload, SNI, Proxy) dengan payload HTTP, SNI/bug host, proxy lokal, dan UDPGW (BadVPN).
+
+Desain: 14 layar light theme, font Inter + DejaVu Sans Mono, navbar 5 tab (Beranda, Server, Impor, Log, Profil). Mockup sumber: `/home/jae/lapis-vpn-design` (repo desain terpisah, tidak termasuk repo ini).
+
+## Status v0.1 (jujur)
+
+| Bagian | Status |
+|---|---|
+| UI 14 layar Compose | Terimplementasi, lolos kompilasi + unit test logika; smoke test emulator lewat CI |
+| Data (Room, DataStore, parser link, seed, cipher Keystore) | Terimplementasi, 23 unit test PASS; enkripsi Keystore & DataStore belum diuji runtime |
+| Edit Xray per-profil (ala v2rayNG) | Terimplementasi (Dasar/Transport, Keamanan/Mux, field kondisional) + 37 unit test |
+| SSH form + mode selector | Terimplementasi (Direct/Payload/SNI/Proxy) + 15 unit test |
+| Go engine (`engine/`) | Xray config builder, SSH dialer chain, payload, UDPGW, SOCKS5, CLI — `go test ./...` PASS dengan mock server lokal; **belum diuji ke server VPN nyata** |
+| AAR gomobile | `lapis-core.aar` arm64-v8a (API 26) berhasil di-build (CI membangunnya tiap run) |
+| VpnService + TUN + hev-socks5-tunnel | Terkompilasi, hev native arm64-v8a + x86_64 ter-build; **belum diuji end-to-end di device** |
+| Statistik traffic | `durationSec` berjalan; `downBps`/`upBps`/`totalBytes` masih 0 (belum dihubungkan ke statistik hev) |
+| QR scanner | CameraX + ZXing terkompilasi; belum diuji dengan kamera nyata |
+| Log | Ring buffer 500 + redaksi password/UUID/payload; UI terminal live |
+
+### Batasan upstream xray-core v1.260327.0
+- **H2** sudah dihapus di xray-core; JSON ditulis `network: h2` tapi gagal parse — gunakan XHTTP/WS.
+- **`allowInsecure: true`** ditolak xray-core setelah 2026-06-01 (fitur dihapus upstream) — profil TLS dengan allowInsecure gagal start; gunakan sertifikat valid.
+- Mux: `muxMaxReuseTimes`/`muxXudpMaxReuseTimes` tidak ada di Xray-core (diabaikan).
+- UDP Xray dinonaktifkan di inbound SOCKS; UDP hanya untuk SSH via UDPGW.
+
+### Batasan lain
+- Engine native hanya `arm64-v8a`; di x86_64 (emulator) `NativeEngine` fallback ke `LoopbackEngine` (SOCKS5 loopback).
+- `hev-socks5-tunnel` tersedia untuk arm64-v8a + x86_64.
+- SSH: host key belum diverifikasi; UDPGW IPv4 saja; payload `[ua]` statis; TLS min 1.2.
+- Belum ada instrumented UI test; verifikasi runtime mengandalkan job `emulator-smoke` di CI (launch + cek crash + screenshot).
+
+## Arsitektur
+
+```
+:app                  MainActivity, LapisApp (NavHost + bottom nav + izin VPN global), AppContainer
+:core:model           model domain + interface repo/connection/importer + Routes + ProfileRules (Kotlin JVM)
+:core:data            Room, DataStore, LinkParser (vless/vmess/trojan/JSON), Keystore cipher, seed 7 profil
+:core:designsystem    theme, typography, komponen, ikon vektor, font
+:core:engine          Engine interface, NativeEngine (AAR Go via reflection), LoopbackEngine
+:core:vpn             LapisVpnService, VpnController/state machine, notifikasi, JNI hev-socks5-tunnel
+:feature:main         layar 01–07 (Beranda, Server, Impor, Impor Xray + QR, Tinjau Xray, Edit Xray)
+:feature:session      layar 08–14 (Impor SSH, Terhubung, Log, Profil, Pengaturan, Proxy & Opsi, UDPGW)
+engine/               Go module lapis.id/engine: xray-core + SSH custom + UDPGW + SOCKS5 + CLI + test
+```
+
+Alur: `MainActivity` → `LapisApp` → `NavHost` (feature graphs) → `LapisDeps`. `VpnController.connect()` memeriksa izin VPN (`VpnService.prepare` diluncurkan dari `LapisApp`), menyalakan `LapisVpnService` (foreground `specialUse`) → `Engine.start(profile, settings)` → TUN + `hev-socks5-tunnel` → SOCKS5 lokal engine. Kill switch fail-closed: TUN tetap berdiri saat tunnel putus sampai user disconnect.
+
+## Build lokal
+
+Prasyarat: JDK 21, Android SDK platform 36 + build-tools 36.0.0, NDK 27.3.13750724, Go 1.26+, gomobile + gobind, Gradle wrapper 8.13 (sudah ada).
+
+```bash
+# 1. Engine Go + AAR
+cd engine
+go vet ./... && go test -count=1 ./...
+go install golang.org/x/mobile/cmd/gomobile@latest
+go install golang.org/x/mobile/cmd/gobind@latest
+bash scripts/build-aar.sh          # → core/engine/libs/lapis-core.aar (arm64-v8a)
+
+# 2. Android
+cd ..
+./gradlew :app:assembleDebug test  # APK: app/build/outputs/apk/debug/app-debug.apk
+```
+
+`local.properties` berisi `sdk.dir` lokal (tidak di-commit). Tanpa AAR, modul `:core:engine` tetap bisa dikompilasi dan memakai `LoopbackEngine`.
+
+## CI (GitHub Actions)
+
+`.github/workflows/ci.yml`:
+1. **go-engine** — `go vet`, `go test ./...`, build `lapis-core.aar` via gomobile, upload artifact.
+2. **android** — unduh AAR, `./gradlew :app:assembleDebug test`, upload APK + laporan test.
+3. **emulator-smoke** — emulator API 34 x86_64 (KVM): install APK, launch `MainActivity`, cek proses hidup, cek `FATAL EXCEPTION` di logcat, simpan screenshot + UI dump sebagai artifact.
+
+## Test yang ada
+
+- Go: 7 paket (`engine`, `config`, `model`, `payload`, `socks`, `ssh`, `udpgw`) — mock SSH/HTTP CONNECT/SOCKS5/TLS/UDPGW lokal.
+- Kotlin JVM: `core:model` (6), `core:data` (23), `core:engine` (3), `core:vpn` (12), `feature:main` (37), `feature:session` (15).
+
+## Atribusi & lisensi pihak ketiga
+
+- Xray-core — MPL-2.0 (`github.com/xtls/xray-core`)
+- hev-socks5-tunnel — MIT (`github.com/heiher/hev-socks5-tunnel`, sumber di `core/vpn/src/main/jni/hev-socks5-tunnel`)
+- AndroidX / Compose / CameraX — Apache-2.0; ZXing core — Apache-2.0
+- `golang.org/x/crypto/ssh` — BSD-3-Clause
+- Font Inter — SIL OFL 1.1; DejaVu Sans Mono — Bitstream Vera/DejaVu license
+
+Tidak memakai libXray (LGPL) maupun sing-box (GPL). Kode aplikasi Lapis belum diberi lisensi terbuka (hubungi pemilik repo).
