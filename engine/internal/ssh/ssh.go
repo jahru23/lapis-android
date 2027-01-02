@@ -35,7 +35,9 @@ type Options struct {
 	VerifyCertificate bool
 	ProxyType         string // http | socks5
 	Proxy             string // host:port (sudah dinormalisasi)
-	Timeout           time.Duration
+	// KnownHostsFile: file known_hosts (TOFU). Kosong = in-memory per proses.
+	KnownHostsFile string
+	Timeout        time.Duration
 	// Logf mencatat progres tanpa rahasia (password, payload).
 	Logf func(format string, args ...any)
 }
@@ -167,15 +169,21 @@ func Dial(ctx context.Context, opts Options, dialer DialFunc) (*xssh.Client, err
 		return nil, fmt.Errorf("mode SSH tidak dikenal: %q", opts.Mode)
 	}
 
-	// Handshake SSH. Host key tidak diverifikasi (MVP, sama seperti klien inject umum).
+	// Handshake SSH dengan verifikasi host key (TOFU): fingerprint pertama
+	// disimpan, perubahan berikutnya membatalkan koneksi (indikasi MITM).
 	deadline, ok := ctx.Deadline()
 	if ok {
 		_ = conn.SetDeadline(deadline)
 	}
+	hostKeyCB, cbErr := hostKeyCallback(sshAddr, opts.KnownHostsFile, logf)
+	if cbErr != nil {
+		conn.Close()
+		return nil, cbErr
+	}
 	cfg := &xssh.ClientConfig{
 		User:            opts.Username,
 		Auth:            []xssh.AuthMethod{xssh.Password(opts.Password)},
-		HostKeyCallback: xssh.InsecureIgnoreHostKey(),
+		HostKeyCallback: hostKeyCB,
 	}
 	c, chans, reqs, err := xssh.NewClientConn(conn, sshAddr, cfg)
 	if err != nil {
@@ -363,6 +371,7 @@ func DialProfile(ctx context.Context, p model.Profile, s model.Settings, dialer 
 		VerifyCertificate: p.VerifyCertificate,
 		ProxyType:         p.ProxyType,
 		Proxy:             model.EffectiveProxy(p, s),
+		KnownHostsFile:    s.KnownHostsFile,
 		Logf:              logf,
 	}, dialer)
 }

@@ -51,7 +51,8 @@ fun LapisApp(container: AppContainer) {
     }
 
     LaunchedEffect(Unit) {
-        container.data.seedIfNeeded()
+        // Seed demo hanya di build debug; release mulai tanpa profil palsu.
+        container.data.seedIfNeeded(demo = container.debuggable)
         val settings = container.data.settings.settings.value
         if (settings.autoConnect && VpnService.prepare(context) == null) {
             container.connection.connect()

@@ -8,7 +8,7 @@ Client VPN tunnel/inject untuk Android: **Xray** (VLESS/VMess/Trojan) dan **SSH 
 
 Desain: 14 layar light theme, font Inter + DejaVu Sans Mono, navbar 5 tab (Beranda, Server, Impor, Log, Profil), plus halaman **15 · Logo — 10 Versi** (10 konsep awal) dan **16 · Logo — Finalis 01 & 06** (10 turunan dari dua favorit). Logo final terpilih: **01A · Berlapis Klasik** — sudah dipakai sebagai launcher icon (`app/src/main/res/drawable/ic_launcher.xml`), PNG final di `exports/logo/finalis/logo-01A.png` pada repo desain. Mockup sumber: `/home/jae/lapis-vpn-design` (repo desain terpisah, tidak termasuk repo ini).
 
-## Status v0.1 (jujur)
+## Status v1.0.1 (jujur)
 
 | Bagian | Status |
 |---|---|
@@ -19,7 +19,7 @@ Desain: 14 layar light theme, font Inter + DejaVu Sans Mono, navbar 5 tab (Beran
 | Go engine (`engine/`) | Xray config builder, SSH dialer chain, payload, UDPGW, SOCKS5, CLI — `go test ./...` PASS dengan mock server lokal; **belum diuji ke server VPN nyata** |
 | AAR gomobile | `lapis-core.aar` arm64-v8a (API 26) berhasil di-build (CI membangunnya tiap run) |
 | VpnService + TUN + hev-socks5-tunnel | Terkompilasi, hev native arm64-v8a + x86_64 ter-build; **belum diuji end-to-end di device** |
-| Statistik traffic | `durationSec` berjalan; `downBps`/`upBps`/`totalBytes` masih 0 (belum dihubungkan ke statistik hev) |
+| Statistik traffic | `durationSec` + `downBps`/`upBps`/`totalBytes` dari `hev TProxyGetStats()` (tx/rx byte); belum diuji di device nyata |
 | QR scanner | CameraX + ZXing terkompilasi; belum diuji dengan kamera nyata |
 | Log | Ring buffer 500 + redaksi password/UUID/payload; UI terminal live |
 
@@ -32,7 +32,11 @@ Desain: 14 layar light theme, font Inter + DejaVu Sans Mono, navbar 5 tab (Beran
 ### Batasan lain
 - Engine native hanya `arm64-v8a`; di x86_64 (emulator) `NativeEngine` fallback ke `LoopbackEngine` (SOCKS5 loopback).
 - `hev-socks5-tunnel` tersedia untuk arm64-v8a + x86_64.
-- SSH: host key belum diverifikasi; UDPGW IPv4 saja; payload `[ua]` statis; TLS min 1.2.
+- SSH: host key diverifikasi dengan skema TOFU (`filesDir/ssh_known_hosts`; perubahan key membatalkan koneksi); UDPGW IPv4 saja; payload `[ua]` statis; TLS min 1.2. Mode SNI/PAYLOAD/PROXY memakai `verifyCertificate=false` default (opsi produk).
+- Build release tidak men-seed profil demo (seed hanya di build debug); release mulai kosong dan pengguna mengimpor profil sendiri.
+- Fallback `LoopbackEngine` dan `NoopTun2Socks` hanya untuk build debug; di release kegagalan engine/TUN dilaporkan jujur (tidak ada status "Terhubung" palsu).
+- `allowInsecure` dan transport H2 dihapus dari UI/engine karena sudah dihapus xray-core v1.260327.
+- Room belum punya migrasi skema (`exportSchema=false`); field rahasia terenkripsi AndroidKeyStore, field lain plaintext di DB.
 - Belum ada instrumented UI test; verifikasi runtime mengandalkan job `emulator-smoke` di CI (launch + cek crash + screenshot).
 
 ## Arsitektur
@@ -72,13 +76,13 @@ cd ..
 
 ## Release / Google Play
 
-- Nama aplikasi: **Vexo Tunnel**. `applicationId` tetap `id.lapis.vpn`, `versionName` `1.0.0`, `versionCode` `1` (naikkan `versionCode` di setiap upload Play berikutnya).
+- Nama aplikasi: **Vexo Tunnel**. `applicationId` tetap `id.lapis.vpn`, `versionName` `1.0.1`, `versionCode` `2` (naikkan `versionCode` di setiap upload Play berikutnya).
 - Pairing yang dikenali Google = `applicationId` + signing key yang sama. Upload key dibuat sekali dan **tidak pernah di-generate ulang**:
   - Keystore: `lapis-upload.jks` (alias `lapis`, RSA 2048, berlaku 10.000 hari) + `key.properties` di root project — keduanya **di-`.gitignore`, tidak pernah di-commit** (repo ini publik).
   - Backup lokal di luar repo: `/home/jae/lapis-release-backup/` (jaga file ini; hilang = tidak bisa update aplikasi dengan signing yang sama).
   - SHA-256 fingerprint sertifikat: `C5:D8:D1:61:B5:4E:00:C1:5B:55:4A:04:DD:01:CF:8A:E3:F7:B0:64:85:35:C5:96:CA:6A:50:EB:FD:1D:90:D8`
 - `signingConfigs.release` di `app/build.gradle.kts` membaca `key.properties`; tanpa file itu build release menjadi unsigned (mode CI).
-- Ukuran release ditekan di bawah 30 MB (hasil ukur v1.0.0: **APK 15 MB, AAB 18 MB**; sebelumnya 60/34 MB):
+- Ukuran release ditekan di bawah 30 MB (hasil ukur v1.0.1: **APK 15 MB, AAB 18 MB**; sebelumnya 60/34 MB):
   - `libgojni.so` di-strip (`--strip-all`) saat AAR di-unpack di `core/engine` — 48,7 MB → 33,3 MB.
   - R8 + shrink-resources aktif dengan keep-rules eksplisit untuk kelas Go yang dimuat via reflection (`id.lapis.engine.*`, `go.Seq`) di `app/proguard-rules.pro` — dex 28,6 MB → 3,6 MB.
   - `useLegacyPackaging = true`: `.so` disimpan terkompresi di file APK (extract saat install). Ukuran file kecil, ukuran terinstall tetap ±37 MB (33 MB engine + dex + resources) — jujur saja ini ukuran engine Go-nya.
@@ -90,6 +94,10 @@ $ANDROID_HOME/build-tools/36.0.0/apksigner verify --print-certs app/build/output
 ```
 
 Upload ke Play Console memakai **`.aab`** (`app/build/outputs/bundle/release/app-release.aab`). Workflow `.github/workflows/release.yml` (manual, `workflow_dispatch`) membangun AAB/APK signed yang sama dari GitHub Secrets (`LAPIS_UPLOAD_KEYSTORE_B64`, `LAPIS_STORE_PASSWORD`, `LAPIS_KEY_PASSWORD`) — keystore tidak pernah lewat git.
+
+## Audit
+
+Laporan audit keamanan/fungsi/tampilan + status perbaikan: `docs/audit/2027-01-02-audit.md`.
 
 ## CI (GitHub Actions)
 

@@ -50,7 +50,8 @@ object XrayFormLogic {
     fun showSni(security: XraySecurity): Boolean = security != XraySecurity.NONE
     fun showFingerprint(security: XraySecurity): Boolean = security != XraySecurity.NONE
     fun showAlpn(security: XraySecurity): Boolean = security == XraySecurity.TLS
-    fun showAllowInsecure(security: XraySecurity): Boolean = security == XraySecurity.TLS
+    // xray-core v1.260327 menghapus allowInsecure — opsi ini tidak pernah ditampilkan.
+    fun showAllowInsecure(security: XraySecurity): Boolean = false
     fun showRealityFields(security: XraySecurity): Boolean = security == XraySecurity.REALITY
 
     // ---- State form edit ----
@@ -96,12 +97,14 @@ object XrayFormLogic {
         val address: String? = null,
         val port: String? = null,
         val credential: String? = null,
+        val network: String? = null,
         val mux: String? = null,
     ) {
         val isValid: Boolean
-            get() = name == null && address == null && port == null && credential == null && mux == null
+            get() = name == null && address == null && port == null && credential == null &&
+                network == null && mux == null
         val hasDasarErrors: Boolean
-            get() = name != null || address != null || port != null || credential != null
+            get() = name != null || address != null || port != null || credential != null || network != null
     }
 
     fun validate(form: XrayForm): FormErrors {
@@ -113,6 +116,11 @@ object XrayFormLogic {
             showUuid(form.protocol) && form.uuid.isBlank() -> "UUID wajib diisi"
             showPassword(form.protocol) && form.password.isBlank() -> "Password wajib diisi"
             else -> null
+        }
+        val networkError = if (form.network == XrayNetwork.H2) {
+            "HTTP/2 tidak didukung Xray-core — pilih XHTTP atau WebSocket"
+        } else {
+            null
         }
         val muxError = if (showMux(form.protocol) && form.muxEnabled) {
             val innerBad = listOf(form.muxMaxInnerConns, form.muxXudpMaxInnerConns).any { raw ->
@@ -129,7 +137,7 @@ object XrayFormLogic {
         } else {
             null
         }
-        return FormErrors(nameError, addressError, portError, credentialError, muxError)
+        return FormErrors(nameError, addressError, portError, credentialError, networkError, muxError)
     }
 
     fun fromProfile(p: XrayProfile): XrayForm = XrayForm(
@@ -214,7 +222,8 @@ object XrayFormLogic {
             sni = if (sniRelevant) form.sni.trim() else "",
             fingerprint = if (sniRelevant) form.fingerprint.trim().ifEmpty { "chrome" } else "chrome",
             alpn = if (tls) normalizeOption(form.alpn) else "",
-            allowInsecure = tls && form.allowInsecure,
+            // allowInsecure sudah dihapus dari xray-core v1.260327; selalu false.
+            allowInsecure = false,
             publicKey = if (reality) form.publicKey.trim() else "",
             shortId = if (reality) form.shortId.trim() else "",
             spiderX = if (reality) form.spiderX.trim() else "",

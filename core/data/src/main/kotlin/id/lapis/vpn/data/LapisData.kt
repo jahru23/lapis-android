@@ -23,7 +23,11 @@ class LapisData(context: Context) {
         RoomProfileRepository(database.profileDao(), cipher)
     }
 
-    suspend fun seedIfNeeded() {
-        profiles.seedIfEmpty()
+    /**
+     * Seed 7 profil contoh hanya untuk build debug (data demo berisi kredensial palsu).
+     * Build release mulai kosong; pengguna mengimpor profil sendiri.
+     */
+    suspend fun seedIfNeeded(demo: Boolean = false) {
+        if (demo) profiles.seedIfEmpty()
     }
 }

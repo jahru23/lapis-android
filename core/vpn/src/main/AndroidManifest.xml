@@ -17,7 +17,7 @@
                 android:value="true" />
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="VPN tunnel for Lapis" />
+                android:value="VPN tunnel for Vexo Tunnel" />
         </service>
     </application>
 

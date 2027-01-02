@@ -33,7 +33,7 @@ class LapisVpnService : VpnService() {
     private var currentStatus = "Menyambung"
 
     @Volatile
-    private var currentProfileName = "Lapis"
+    private var currentProfileName = "Vexo Tunnel"
 
     override fun onCreate() {
         super.onCreate()
@@ -96,7 +96,7 @@ class LapisVpnService : VpnService() {
     private fun startTunnel(socksPort: Int): Result<Unit> {
         cleanupTunnel()
         val builder = Builder()
-            .setSession("Lapis")
+            .setSession("Vexo Tunnel")
             .setMetered(false)
             .setBlocking(false)
             .addAddress("10.10.0.2", 30)
@@ -126,19 +126,18 @@ class LapisVpnService : VpnService() {
             false
         }
         if (!started) {
-            if (t2s is NoopTun2Socks) {
-                VpnRuntime.log(LogLevel.WARN, "hev-socks5-tunnel tidak tersedia · NoopTun2Socks aktif, paket tidak diteruskan")
-            } else {
-                cleanupTunnel()
-                return Result.failure(IllegalStateException("hev-socks5-tunnel gagal dimulai"))
-            }
-        } else {
-            VpnRuntime.log(LogLevel.INFO, "TUN aktif · ${t2s.name} → SOCKS5 127.0.0.1:$socksPort")
+            // Termasuk NoopTun2Socks (hev tidak tersedia): jangan pernah lapor "Terhubung"
+            // bila paket tidak diteruskan.
+            cleanupTunnel()
+            return Result.failure(IllegalStateException("hev-socks5-tunnel tidak tersedia atau gagal dimulai"))
         }
+        VpnRuntime.trafficSource = { tun2socks?.stats() }
+        VpnRuntime.log(LogLevel.INFO, "TUN aktif · ${t2s.name} → SOCKS5 127.0.0.1:$socksPort")
         return Result.success(Unit)
     }
 
     private fun cleanupTunnel() {
+        VpnRuntime.trafficSource = null
         val t2s = tun2socks
         tun2socks = null
         try {
@@ -158,10 +157,10 @@ class LapisVpnService : VpnService() {
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Lapis",
+            "Vexo Tunnel",
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "Status koneksi VPN Lapis"
+            description = "Status koneksi VPN Vexo Tunnel"
             setShowBadge(false)
         }
         manager.createNotificationChannel(channel)
@@ -177,7 +176,7 @@ class LapisVpnService : VpnService() {
         )
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_lock)
-            .setContentTitle("Lapis · $status")
+            .setContentTitle("Vexo Tunnel · $status")
             .setContentText(profileName)
             .setOngoing(true)
             .setOnlyAlertOnce(true)

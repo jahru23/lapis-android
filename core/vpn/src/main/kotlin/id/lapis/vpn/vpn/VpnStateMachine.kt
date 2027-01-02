@@ -71,6 +71,8 @@ class VpnStateMachine(
     private var connectedAtMs = 0L
     private var elapsedSec = 0L
     private var lastTrafficBytes = 0L
+    private var lastRxBytes = 0L
+    private var lastTxBytes = 0L
 
     @Volatile
     private var redactionProfile: Profile? = null
@@ -124,6 +126,8 @@ class VpnStateMachine(
             }
             elapsedSec = 0
             lastTrafficBytes = 0
+            lastRxBytes = 0
+            lastTxBytes = 0
             sessionProfile = null
             _stats.value = SessionStats()
             _state.value = ConnectionState.Disconnected
@@ -205,6 +209,8 @@ class VpnStateMachine(
             connectedAtMs = clock()
             elapsedSec = 0
             lastTrafficBytes = 0
+            lastRxBytes = 0
+            lastTxBytes = 0
             reconnectAttempt = 0
             _stats.value = SessionStats()
             _state.value = ConnectionState.Connected(
@@ -307,19 +313,38 @@ class VpnStateMachine(
                 delay(STATS_INTERVAL_MS)
                 if (_state.value !is ConnectionState.Connected) continue
                 elapsedSec += 1
-                val total = try {
-                    (engine as? TrafficMeter)?.totalBytes()?.coerceAtLeast(0L) ?: 0L
+                // Utamakan statistik TUN dari hev-socks5-tunnel (rx = download, tx = upload).
+                val snap = try {
+                    VpnRuntime.trafficSource?.invoke()
                 } catch (_: Throwable) {
-                    lastTrafficBytes
+                    null
                 }
-                val delta = (total - lastTrafficBytes).coerceAtLeast(0L)
-                lastTrafficBytes = total
-                _stats.value = SessionStats(
-                    durationSec = elapsedSec,
-                    downBps = delta,
-                    upBps = 0L,
-                    totalBytes = total,
-                )
+                if (snap != null) {
+                    val dDown = (snap.rxBytes - lastRxBytes).coerceAtLeast(0L)
+                    val dUp = (snap.txBytes - lastTxBytes).coerceAtLeast(0L)
+                    lastRxBytes = snap.rxBytes
+                    lastTxBytes = snap.txBytes
+                    _stats.value = SessionStats(
+                        durationSec = elapsedSec,
+                        downBps = dDown,
+                        upBps = dUp,
+                        totalBytes = snap.rxBytes + snap.txBytes,
+                    )
+                } else {
+                    val total = try {
+                        (engine as? TrafficMeter)?.totalBytes()?.coerceAtLeast(0L) ?: 0L
+                    } catch (_: Throwable) {
+                        lastTrafficBytes
+                    }
+                    val delta = (total - lastTrafficBytes).coerceAtLeast(0L)
+                    lastTrafficBytes = total
+                    _stats.value = SessionStats(
+                        durationSec = elapsedSec,
+                        downBps = delta,
+                        upBps = 0L,
+                        totalBytes = total,
+                    )
+                }
             }
         }
     }

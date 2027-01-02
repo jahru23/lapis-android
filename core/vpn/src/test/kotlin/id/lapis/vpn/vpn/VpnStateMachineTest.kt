@@ -251,6 +251,37 @@ class VpnStateMachineTest {
     }
 
     @Test
+    fun statsUseHevTrafficWhenAvailable() = runTest {
+        val h = harness()
+        var snap = TrafficSnapshot(txBytes = 1_000, rxBytes = 5_000)
+        VpnRuntime.trafficSource = { snap }
+        try {
+            h.machine.connect()
+            runCurrent()
+            advanceTimeBy(1_000)
+            runCurrent()
+            var stats = h.machine.stats.value
+            assertEquals(1L, stats.durationSec)
+            assertEquals(5_000L, stats.downBps)
+            assertEquals(1_000L, stats.upBps)
+            assertEquals(6_000L, stats.totalBytes)
+
+            snap = TrafficSnapshot(txBytes = 1_500, rxBytes = 8_000)
+            advanceTimeBy(1_000)
+            runCurrent()
+            stats = h.machine.stats.value
+            assertEquals(3_000L, stats.downBps)
+            assertEquals(500L, stats.upBps)
+            assertEquals(9_500L, stats.totalBytes)
+
+            h.machine.disconnect()
+            assertEquals(SessionStats(), h.machine.stats.value)
+        } finally {
+            VpnRuntime.trafficSource = null
+        }
+    }
+
+    @Test
     fun logsAreRealisticAndRedacted() = runTest {
         val h = harness()
         h.machine.connect()

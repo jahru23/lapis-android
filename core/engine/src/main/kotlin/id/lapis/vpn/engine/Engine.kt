@@ -26,9 +26,10 @@ interface TrafficMeter {
 
 object EngineProvider {
     fun create(context: Context): Engine {
-        if (NativeEngine.isAvailable()) {
-            return NativeEngine()
-        }
-        return LoopbackEngine()
+        val appContext = context.applicationContext
+        val debuggable = (appContext.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        val knownHosts = java.io.File(appContext.filesDir, "ssh_known_hosts").absolutePath
+        // Fallback loopback hanya untuk build debug; release gagal jujur bila native gagal.
+        return NativeEngine(knownHostsFile = knownHosts, allowLoopbackFallback = debuggable)
     }
 }

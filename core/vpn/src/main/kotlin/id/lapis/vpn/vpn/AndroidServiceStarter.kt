@@ -34,6 +34,7 @@ class AndroidServiceStarter(private val context: Context) : VpnServiceStarter {
     override suspend fun stop() {
         withContext(Dispatchers.IO) {
             VpnRuntime.clear()
+            VpnRuntime.trafficSource = null
             try {
                 appContext.stopService(Intent(appContext, LapisVpnService::class.java))
             } catch (_: Throwable) {

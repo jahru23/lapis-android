@@ -31,7 +31,10 @@ import java.net.ServerSocket
  * Semua panggilan defensif: jika kelas/metode tidak ada atau melempar error,
  * start() mengembalikan Result.failure dan EngineProvider memakai LoopbackEngine.
  */
-class NativeEngine : Engine, TrafficMeter {
+class NativeEngine(
+    private val knownHostsFile: String = "",
+    private val allowLoopbackFallback: Boolean = false,
+) : Engine, TrafficMeter {
     private val _running = MutableStateFlow(false)
     override val running: StateFlow<Boolean> = _running.asStateFlow()
     private val _logs = MutableSharedFlow<LogEntry>(extraBufferCapacity = 64)
@@ -72,7 +75,7 @@ class NativeEngine : Engine, TrafficMeter {
             val method = findStartMethod(core, listenerClass)
                 ?: return startFallback(profile, settings, "metode Start(...) tidak ditemukan di ${core.name}")
             val profileJson = profileJson(profile)
-            val settingsJson = settingsJson(settings)
+            val settingsJson = settingsJson(settings, knownHostsFile)
             if (nativeRunning) {
                 invokeNativeStop()
                 nativeRunning = false
@@ -93,9 +96,20 @@ class NativeEngine : Engine, TrafficMeter {
         }
     }
 
-    /** Fallback jujur ke LoopbackEngine bila AAR gagal dimuat/dijalankan (mis. ABI tanpa libgojni.so). */
+    /**
+     * Bila engine native gagal dimuat/dijalankan:
+     * - build release: gagal apa adanya (tidak boleh pura-pura "Terhubung" dengan loopback).
+     * - build debug (mis. emulator x86_64 tanpa libgojni): fallback ke LoopbackEngine
+     *   yang jujur menolak semua CONNECT (paket tidak diteruskan).
+     */
     private suspend fun startFallback(profile: Profile, settings: AppSettings, reason: String): Result<Unit> {
-        emit(LogLevel.WARN, "Engine native gagal: $reason · beralih ke loopback")
+        if (!allowLoopbackFallback) {
+            emit(LogLevel.ERROR, "Engine native gagal: $reason")
+            _running.value = false
+            socksPort = 0
+            return Result.failure(IllegalStateException("Engine native gagal dimuat: $reason"))
+        }
+        emit(LogLevel.WARN, "Engine native gagal: $reason · beralih ke loopback (debug)")
         val fb = LoopbackEngine()
         fallback = fb
         val result = fb.start(profile, settings)
@@ -290,7 +304,7 @@ class NativeEngine : Engine, TrafficMeter {
             return o.toString()
         }
 
-        fun settingsJson(settings: AppSettings): String {
+        fun settingsJson(settings: AppSettings, knownHostsFile: String = ""): String {
             val o = JSONObject()
             o.put("proxyType", settings.proxyType.name)
             o.put("proxyDefault", settings.proxyDefault)
@@ -302,6 +316,8 @@ class NativeEngine : Engine, TrafficMeter {
             o.put("udpgwEnabled", settings.udpgwEnabled)
             o.put("udpgwHost", settings.udpgwHost)
             o.put("udpgwPort", settings.udpgwPort)
+            // Verifikasi host key SSH (TOFU) — file di filesDir aplikasi.
+            o.put("knownHostsFile", knownHostsFile)
             return o.toString()
         }
     }

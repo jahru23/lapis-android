@@ -4,11 +4,16 @@ import android.content.Context
 import hev.htproxy.TProxyService
 import java.io.File
 
+/** Byte kumulatif dari TUN: tx = perangkat → tunnel (upload), rx = tunnel → perangkat (download). */
+data class TrafficSnapshot(val txBytes: Long, val rxBytes: Long)
+
 /** Abstraksi TUN→SOCKS5 agar service tidak terikat langsung pada native library. */
 interface Tun2Socks {
     val name: String
     fun start(tunFd: Int, socksPort: Int): Boolean
     fun stop()
+    /** Statistik kumulatif dari hev-socks5-tunnel; null bila tidak tersedia. */
+    fun stats(): TrafficSnapshot? = null
 }
 
 /**
@@ -48,6 +53,18 @@ class HevTun2Socks(private val context: Context) : Tun2Socks {
         } catch (_: Throwable) {
             false
         }
+    }
+
+    override fun stats(): TrafficSnapshot? = try {
+        if (!TProxyService.TProxyIsRunning()) {
+            null
+        } else {
+            // TProxyGetStats() → [tx_packets, tx_bytes, rx_packets, rx_bytes]
+            val s = TProxyService.TProxyGetStats()
+            if (s != null && s.size >= 4) TrafficSnapshot(txBytes = s[1].coerceAtLeast(0L), rxBytes = s[3].coerceAtLeast(0L)) else null
+        }
+    } catch (_: Throwable) {
+        null
     }
 
     override fun stop() {

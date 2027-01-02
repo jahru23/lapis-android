@@ -387,15 +387,20 @@ private fun DasarSection(
     }
 
     FormSection(title = "Transport") {
-        LapisDropdownField(
-            label = "Network",
-            value = form.network.label,
-            options = XrayNetwork.entries.map { it.label },
-            onSelect = { label ->
-                val network = XrayNetwork.entries.firstOrNull { it.label == label } ?: form.network
-                onChange(form.copy(network = network))
-            },
-        )
+        Column {
+            LapisDropdownField(
+                label = "Network",
+                value = form.network.label,
+                // HTTP/2 sudah dihapus dari xray-core v1.260327 — tidak ditawarkan.
+                options = XrayNetwork.entries.filter { it != XrayNetwork.H2 }.map { it.label },
+                onSelect = { label ->
+                    val network = XrayNetwork.entries.firstOrNull { it.label == label } ?: form.network
+                    onChange(form.copy(network = network))
+                },
+            )
+            Spacer(Modifier.height(4.dp))
+            ErrorText(errors.network)
+        }
         if (XrayFormLogic.showHeaderType(form.network)) {
             LapisDropdownField(
                 label = "Header type",
@@ -495,13 +500,6 @@ private fun KeamananSection(
                 onSelect = { selected ->
                     onChange(form.copy(alpn = if (selected == "none") "" else selected))
                 },
-            )
-        }
-        if (XrayFormLogic.showAllowInsecure(form.security)) {
-            ToggleRow(
-                label = "Abaikan verifikasi sertifikat",
-                checked = form.allowInsecure,
-                onCheckedChange = { onChange(form.copy(allowInsecure = it)) },
             )
         }
         if (XrayFormLogic.showRealityFields(form.security)) {

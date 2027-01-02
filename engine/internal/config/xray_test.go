@@ -92,7 +92,14 @@ func TestBuildVMessSecurityAndNetworks(t *testing.T) {
 		Type: "XRAY", Address: "vm.example.com", Port: 8443, Protocol: "VMESS",
 		UUID: "11111111-2222-3333-4444-555555555555", VMessSecurity: "aes-128-gcm",
 		Network: "GRPC", ServiceName: "svc", GrpcMode: "multi", Authority: "auth.example.com",
-		Security: "TLS", SNI: "vm.example.com", Fingerprint: "firefox", AllowInsecure: true,
+		Security: "TLS", SNI: "vm.example.com", Fingerprint: "firefox",
+	}
+	// allowInsecure sudah dihapus dari xray-core v1.260327: Build harus menolak
+	// dengan pesan jelas, bukan menghasilkan config yang gagal di-parse.
+	badInsecure := base
+	badInsecure.AllowInsecure = true
+	if _, err := Build(badInsecure, model.DefaultSettings(), 1080); err == nil {
+		t.Fatalf("allowInsecure=true harus ditolak dengan pesan jelas")
 	}
 	b, err := Build(base, model.DefaultSettings(), 1080)
 	if err != nil {
@@ -116,20 +123,8 @@ func TestBuildVMessSecurityAndNetworks(t *testing.T) {
 		t.Fatalf("grpcSettings salah: %v", grpc)
 	}
 	tls := stream["tlsSettings"].(map[string]any)
-	if tls["allowInsecure"] != true {
-		t.Fatalf("allowInsecure harus ditulis di JSON: %v", tls)
-	}
-	// Catatan: xray-core 1.260327 menghapus allowInsecure setelah 2026-06-01,
-	// jadi config dengan allowInsecure=true memang ditolak saat parse.
-	if _, err := serial.LoadJSONConfig(bytes.NewReader(b)); err == nil {
-		t.Logf("xray-core menerima allowInsecure=true pada versi ini")
-	}
-
-	// Tanpa allowInsecure harus lolos parse xray-core.
-	base.AllowInsecure = false
-	b, err = Build(base, model.DefaultSettings(), 1080)
-	if err != nil {
-		t.Fatal(err)
+	if _, has := tls["allowInsecure"]; has {
+		t.Fatalf("allowInsecure tidak boleh muncul di JSON: %v", tls)
 	}
 	if _, err := serial.LoadJSONConfig(bytes.NewReader(b)); err != nil {
 		t.Fatalf("xray-core menolak VMess gRPC/TLS: %v", err)
@@ -244,10 +239,18 @@ func TestBuildValidation(t *testing.T) {
 	}
 }
 
-func TestBuildH2AndNoneSecurity(t *testing.T) {
-	p := model.Profile{
+func TestBuildH2RejectedAndNoneSecurity(t *testing.T) {
+	h2 := model.Profile{
 		Type: "XRAY", Address: "h2.example.com", Port: 443, Protocol: "VLESS",
 		UUID: "x", Network: "H2", Security: "NONE", Host: "h2.example.com", Path: "/h2",
+	}
+	if _, err := Build(h2, model.DefaultSettings(), 1080); err == nil {
+		t.Fatalf("network H2 harus ditolak dengan pesan jelas (dihapus xray-core)")
+	}
+	// Security NONE tetap valid untuk transport yang didukung (WS).
+	p := model.Profile{
+		Type: "XRAY", Address: "ws.example.com", Port: 443, Protocol: "VLESS",
+		UUID: "x", Network: "WS", Security: "NONE", Host: "ws.example.com", Path: "/ws",
 	}
 	b, err := Build(p, model.DefaultSettings(), 1080)
 	if err != nil {
@@ -255,10 +258,13 @@ func TestBuildH2AndNoneSecurity(t *testing.T) {
 	}
 	m := decode(t, b)
 	stream := m["outbounds"].([]any)[0].(map[string]any)["streamSettings"].(map[string]any)
-	if stream["network"] != "h2" || stream["security"] != "none" {
-		t.Fatalf("stream H2 salah: %v", stream)
+	if stream["network"] != "ws" || stream["security"] != "none" {
+		t.Fatalf("stream WS/none salah: %v", stream)
 	}
 	if _, hasTLS := stream["tlsSettings"]; hasTLS {
 		t.Fatalf("security none tidak boleh punya tlsSettings")
+	}
+	if _, err := serial.LoadJSONConfig(bytes.NewReader(b)); err != nil {
+		t.Fatalf("xray-core menolak WS/none: %v", err)
 	}
 }

@@ -69,6 +69,11 @@ func Build(p model.Profile, s model.Settings, socksPort int) ([]byte, error) {
 	if p.Port <= 0 || p.Port > 65535 {
 		return nil, fmt.Errorf("port server Xray tidak valid: %d", p.Port)
 	}
+	if p.AllowInsecure {
+		// xray-core v1.260327 menghapus allowInsecure (diganti pinnedPeerCertSha256 /
+		// verifyPeerCertByName); config dengan allowInsecure pasti ditolak saat parse.
+		return nil, fmt.Errorf("allowInsecure tidak didukung xray-core v1.260327 — gunakan sertifikat valid atau pinnedPeerCertSha256")
+	}
 
 	protocol := enumUpper(p.Protocol, "VLESS")
 	out := outbound{
@@ -283,19 +288,9 @@ func buildStream(p model.Profile, addr string) (map[string]any, error) {
 		}
 		stream["xhttpSettings"] = xh
 	case "H2":
-		// Xray-core 1.260327 menghapus transport HTTP/2 murni; field tetap
-		// ditulis sesuai model agar JSON setia pada pilihan profil.
-		stream["network"] = "h2"
-		h2 := map[string]any{}
-		if h := strings.TrimSpace(p.Host); h != "" {
-			h2["host"] = []string{h}
-		}
-		path := strings.TrimSpace(p.Path)
-		if path == "" {
-			path = "/"
-		}
-		h2["path"] = path
-		stream["httpSettings"] = h2
+		// Xray-core v1.260327 menghapus transport HTTP/2 murni — tolak lebih awal
+		// dengan pesan yang bisa ditindaklanjuti, bukan error parse config.
+		return nil, fmt.Errorf("network H2 tidak didukung xray-core v1.260327 — gunakan XHTTP atau WebSocket")
 	default:
 		return nil, fmt.Errorf("network Xray tidak didukung: %q", p.Network)
 	}
@@ -319,9 +314,6 @@ func buildStream(p model.Profile, addr string) (map[string]any, error) {
 		}
 		if alpn := parseALPN(p.ALPN); len(alpn) > 0 {
 			tlsSettings["alpn"] = alpn
-		}
-		if p.AllowInsecure {
-			tlsSettings["allowInsecure"] = true
 		}
 		stream["tlsSettings"] = tlsSettings
 	case "REALITY":

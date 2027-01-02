@@ -78,6 +78,9 @@ type Settings struct {
 	UdpgwEnabled       bool   `json:"udpgwEnabled"`
 	UdpgwHost          string `json:"udpgwHost"`
 	UdpgwPort          int    `json:"udpgwPort"`
+	// KnownHostsFile: path file known_hosts (TOFU) untuk verifikasi host key SSH.
+	// Kosong = penyimpanan in-memory per proses (tetap TOFU, tidak persisten).
+	KnownHostsFile string `json:"knownHostsFile"`
 }
 
 // DefaultProfile mengisi nilai default yang sama dengan data class Kotlin.

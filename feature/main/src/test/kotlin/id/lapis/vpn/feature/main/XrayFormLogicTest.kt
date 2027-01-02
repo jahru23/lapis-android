@@ -132,7 +132,7 @@ class XrayFormLogicTest {
         assertTrue(XrayFormLogic.showSni(s))
         assertTrue(XrayFormLogic.showFingerprint(s))
         assertTrue(XrayFormLogic.showAlpn(s))
-        assertTrue(XrayFormLogic.showAllowInsecure(s))
+        assertFalse(XrayFormLogic.showAllowInsecure(s))
         assertFalse(XrayFormLogic.showRealityFields(s))
     }
 
@@ -334,7 +334,7 @@ class XrayFormLogicTest {
         assertEquals("www.cloudflare.com", profile.sni)
         assertEquals("firefox", profile.fingerprint)
         assertEquals("h2", profile.alpn)
-        assertTrue(profile.allowInsecure)
+        assertFalse(profile.allowInsecure)
         assertEquals("", profile.publicKey)
         assertEquals("", profile.shortId)
         assertEquals("", profile.spiderX)
@@ -528,7 +528,7 @@ class XrayFormLogicTest {
         )
         val profile = XrayFormLogic.toProfile(form, nowMs = 1L)
         assertEquals("", profile.alpn)
-        assertTrue(profile.allowInsecure)
+        assertFalse(profile.allowInsecure)
         assertEquals("", profile.publicKey)
         assertEquals("", profile.shortId)
         assertEquals("", profile.spiderX)
@@ -726,6 +726,25 @@ class XrayFormLogicTest {
         assertEquals("ID", XrayFormLogic.flagCodeFor(sshNoLatency))
         assertEquals("JP", XrayFormLogic.flagCodeFor(xrayTokyo))
         assertEquals("DE", XrayFormLogic.flagCodeFor(sshProfile.copy(id = "frankfurt-01", name = "Frankfurt 01")))
+    }
+
+    // ---- Transport H2 & allowInsecure (dihapus xray-core v1.260327) ----
+    @Test fun validate_h2RejectedWithClearMessage() {
+        val form = XrayFormLogic.fromProfile(sampleVless).copy(network = XrayNetwork.H2)
+        val errors = XrayFormLogic.validate(form)
+        assertFalse(errors.isValid)
+        assertTrue(errors.hasDasarErrors)
+        assertTrue(errors.network?.contains("HTTP/2") == true)
+        val ok = XrayFormLogic.validate(form.copy(network = XrayNetwork.XHTTP))
+        assertNull(ok.network)
+        assertTrue(ok.isValid)
+    }
+    @Test fun toProfile_tlsNeverSetsAllowInsecure() {
+        val form = XrayFormLogic.fromProfile(sampleVless).copy(
+            security = XraySecurity.TLS,
+            allowInsecure = true,
+        )
+        assertFalse(XrayFormLogic.toProfile(form, nowMs = 1L).allowInsecure)
     }
 
     // ---- ImportDraft ----

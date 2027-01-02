@@ -25,6 +25,10 @@ object VpnRuntime {
     @Volatile
     var logSink: ((LogLevel, String) -> Unit)? = null
 
+    /** Sumber statistik traffic dari TUN (hev TProxyGetStats), diisi LapisVpnService saat TUN aktif. */
+    @Volatile
+    var trafficSource: (() -> TrafficSnapshot?)? = null
+
     /** Dipanggil saat pengguna menekan aksi "Putuskan" di notifikasi. */
     @Volatile
     var onStopRequested: (() -> Unit)? = null

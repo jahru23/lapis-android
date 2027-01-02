@@ -96,7 +96,7 @@ fun LogScreen(
                         enabled = logs.isNotEmpty(),
                         onClick = {
                             if (logs.isNotEmpty()) {
-                                copyToClipboard(context, "Lapis log", formatLogsForCopy(logs))
+                                copyToClipboard(context, "Vexo Tunnel log", formatLogsForCopy(logs))
                             }
                         },
                     )
